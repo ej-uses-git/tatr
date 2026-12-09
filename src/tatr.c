@@ -27,6 +27,9 @@
 #include "build.h"
 
 #include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define DEFAULT_TASK_TITLE "New Task"
 #define DEFAULT_PRIORITY 100
@@ -1095,6 +1098,76 @@ bool graph_run(Command *self, const char *program_name, int argc, char **argv)
     return true;
 }
 
+typedef enum {
+    CTAGS,
+    ETAGS,
+} Tagsfile_Format;
+
+bool tagsfile_run(Command *self, const char *program_name, int argc, char **argv) {
+    bool help = false;
+    char *output_filename = NULL;
+    char *format_str = NULL;
+    void *c = flag_c_new(program_name);
+    flag_c_bool_var(c, &help, "help", false, "Print this help message");
+    flag_c_str_var(c, &output_filename, "output", "-", "File to output to. '-' means STDOUT.");
+    flag_c_str_var(c, &format_str, "format", "ctags", "Tags file format to use. One of: ctags, etags.");
+
+    if (!flag_c_parse(c, argc, argv)) {
+        print_command_usage(stderr, self, program_name, c);
+        flag_c_print_error(c, stderr);
+    }
+
+    if (help) {
+        print_command_usage(stdout, self, program_name, c);
+        return true;
+    }
+
+    FILE *f;
+    if (strcmp(output_filename, "-") == 0) {
+        f = stdout;
+    } else {
+        f = fopen(output_filename, "w");
+    }
+
+    Tagsfile_Format format;
+    if (strcmp(format_str, "ctags") == 0) {
+        format = CTAGS;
+    } else if (strcmp(format_str, "etags") == 0) {
+        format = ETAGS;
+    } else {
+        print_command_usage(stderr, self, program_name, c);
+        fprintf(stderr, "ERROR: -format: invalid tagsfile format\n");
+        return false;
+    }
+
+    bool result = true;
+
+    char *dir_path = find_relative_tasks_directory();
+    if (!dir_path) return_defer(false);
+
+    Tasks tasks = {0};
+    if (!load_tasks(&tasks, dir_path)) return_defer(false);
+    qsort(tasks.items, tasks.count, sizeof(*tasks.items), task_sorter(true));
+
+    String_Builder sb = {0};
+    da_foreach(Task, task, &tasks) {
+        switch (format) {
+        case CTAGS:
+            fprintf(f, "%s\t%s/%s/TASK.md\t1\n", task->id, dir_path, task->id);
+            break;
+        case ETAGS:
+            sb.count = 0;
+            render_task_md(*task, &sb, NULL);
+            fprintf(f, "\x0c\n%s/%s/TASK.md,%zu\n%"SB_Fmt2"\x7f%s\x01%d,%d\n", dir_path, task->id, sb.count, SB_Arg(sb), task->id, 1, 0);
+            break;
+        }
+    }
+
+defer:
+    if (f != stdout) fclose(f);
+    return result;
+}
+
 typedef struct {
     String_View tag;
     size_t count;
@@ -1326,6 +1399,12 @@ Command commands[] = {
         .short_description = "Generate graph of tasks cross-referring to each other.",
         .extra_description = "This command is largely useless right now.",
         .run = graph_run,
+    },
+    {
+        .name = "tagsfile",
+        .signature = "[OPTIONS]",
+        .short_description = "Output a tags file for usage within an editor.",
+        .run = tagsfile_run,
     },
     {
         .name = "tag",
