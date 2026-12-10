@@ -1,6 +1,6 @@
 # Make the grep command configurable for `tatr-ref`
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: scope
 
@@ -13,3 +13,9 @@ Also put the suffix in there (the default value for the `-s` flag of `tatr-new`)
 ---
 
 We could maybe even use environment variables instead of config files? Though, for example, git can do both envars and config.
+
+---
+
+Configured, with a `TATR_GREP_OPTIONS` environment variable.
+Splits the variable by whitespaces, and appends the options into the `grep` command.
+Still - could potentially use a config option if there ends up being a config file.
