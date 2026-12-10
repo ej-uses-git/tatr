@@ -939,6 +939,10 @@ bool find_run(Command *self, const char *program_name, int argc, char **argv)
     return true;
 }
 
+int notisspace(int c) {
+    return !isspace(c);
+}
+
 bool ref_run(Command *self, const char *program_name, int argc, char **argv)
 {
     Path dir_path = {0};
@@ -1011,7 +1015,18 @@ bool ref_run(Command *self, const char *program_name, int argc, char **argv)
     cmd_append(&cmd, "-Irn");
     cmd_append(&cmd, huid);
     cmd_append(&cmd, path_render_cstr(&sb_path, rel_path));
+    size_t checkpoint = temp_save();
+    const char *grep_options = getenv("TATR_GREP_OPTIONS");
+    if (grep_options) {
+        String_View sv = sv_from_cstr(grep_options);
+        while (sv.count > 0) {
+            String_View opt = sv_chop_while(&sv, notisspace);
+            cmd_append(&cmd, temp_sv_to_cstr(opt));
+            sv_chop_while(&sv, isspace);
+        }
+    }
     if (!cmd_run(&cmd)) return false;
+    temp_rewind(checkpoint);
 
     return true;
 }
